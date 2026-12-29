@@ -403,7 +403,7 @@ public sealed partial class Engine<TBitVector, TItem, TPrimaryKey> : IEngine<TPr
             // Distinct is required because of Catalogs created from multi-key columns: e.g. think post/blog tags
             return
             [
-                .. Sort(query, skip + take, result, totalCount)
+                .. Sort(query, (long)Math.Max(skip, 0) + take, result, totalCount)
                     .Distinct()
                     .Skip(skip)
                     .Take(take)
@@ -487,7 +487,7 @@ public sealed partial class Engine<TBitVector, TItem, TPrimaryKey> : IEngine<TPr
                     query.FacetDisableParallel,
                     query.FacetShortCircuitCounting));
 
-    private IEnumerable<int> Sort(Query<TPrimaryKey> query, int skipPlusTake, TBitVector filterResult, int totalCount)
+    private IEnumerable<int> Sort(Query<TPrimaryKey> query, long skipPlusTake, TBitVector filterResult, int totalCount)
     {
         var sortParameters = query.SortParameters.ToArray();
         int sortCount = sortParameters.Length + (query.SortPrimaryKeyAscending.HasValue ? 1 : 0);
@@ -521,24 +521,29 @@ public sealed partial class Engine<TBitVector, TItem, TPrimaryKey> : IEngine<TPr
                 }
             }
 
-            if (query.SortPrimaryKeyAscending.HasValue)
-            {
-                return sortResult.PartialSorts.SelectMany(partialSort =>
-                    SortBitPositionsByPrimaryKey(
-                        partialSort.GetBitPositions(true),
-                        query.SortPrimaryKeyAscending.Value));
-            }
-            else
-                return sortResult.PartialSorts.SelectMany(partialSort => partialSort.GetBitPositions(true));
+            return sortResult.PartialSorts.SelectMany(SortBitPositions);
         }
-        else if (query.SortPrimaryKeyAscending.HasValue)
+
+        return SortBitPositions(filterResult);
+
+        IEnumerable<int> SortBitPositions(TBitVector vector)
         {
-            return SortBitPositionsByPrimaryKey(
-                filterResult.GetBitPositions(true),
-                query.SortPrimaryKeyAscending.Value);
+            var positions = vector.GetBitPositions(true);
+
+            if (query.SortPrimaryKeyAscending is bool ascending)
+                return SortBitPositionsByPrimaryKey(positions, ascending);
+
+            if (query.SortInsertionOrderAscending == false)
+            {
+                // Positions are unique within a group, so only its last skip + take can contribute to the page.
+                if (skipPlusTake < totalCount)
+                    positions = positions.TakeLast((int)skipPlusTake);
+
+                return positions.Reverse();
+            }
+
+            return positions;
         }
-        else
-            return filterResult.GetBitPositions(true);
     }
 
     private IEnumerable<int> SortBitPositionsByPrimaryKey(IEnumerable<int> bitPositions, bool ascending) =>

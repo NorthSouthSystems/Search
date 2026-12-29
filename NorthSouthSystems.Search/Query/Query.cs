@@ -68,8 +68,7 @@ public sealed class Query<TPrimaryKey>
         if (_sortParameters.Count > 0)
             throw new NotSupportedException("Sort may only be called once.");
 
-        if (SortPrimaryKeyAscending.HasValue)
-            throw new NotSupportedException("Sort must be called before SortPrimaryKey.");
+        ThrowIfFinalSortSet();
 
         foreach (var sortParameter in (sortParameters ?? []).Where(p => p != null))
         {
@@ -85,15 +84,34 @@ public sealed class Query<TPrimaryKey>
     }
 
     internal bool? SortPrimaryKeyAscending { get; private set; }
+    internal bool? SortInsertionOrderAscending { get; private set; }
+
+    private void ThrowIfFinalSortSet()
+    {
+        if (SortPrimaryKeyAscending.HasValue || SortInsertionOrderAscending.HasValue)
+            throw new NotSupportedException("No further sorts are allowed after SortPrimaryKey, SortFifo or SortLifo.");
+    }
 
     public Query<TPrimaryKey> SortPrimaryKey(bool ascending)
     {
         ThrowIfExecuted();
-
-        if (SortPrimaryKeyAscending.HasValue)
-            throw new NotSupportedException("SortPrimaryKey may only be called once.");
+        ThrowIfFinalSortSet();
 
         SortPrimaryKeyAscending = ascending;
+
+        return this;
+    }
+
+    public Query<TPrimaryKey> SortFifo() => SortInsertionOrder(ascending: true);
+
+    public Query<TPrimaryKey> SortLifo() => SortInsertionOrder(ascending: false);
+
+    private Query<TPrimaryKey> SortInsertionOrder(bool ascending)
+    {
+        ThrowIfExecuted();
+        ThrowIfFinalSortSet();
+
+        SortInsertionOrderAscending = ascending;
 
         return this;
     }
