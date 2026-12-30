@@ -4,6 +4,32 @@ public class T_Query
 {
     [Theory]
     [ClassData(typeof(T_BitVectorFactories))]
+    public void InsertionOrderMustBeTheFinalSort<TBitVector>(IBitVectorFactory<TBitVector> bitVectorFactory)
+        where TBitVector : IBitVector<TBitVector>
+    {
+        using var engine = new Engine<TBitVector, int, int>(bitVectorFactory, id => id);
+        var catalog = engine.CreateCatalog("Id", id => id);
+
+        Action act = () => engine.CreateQuery().SortFifo().SortLifo();
+        act.Should().ThrowExactly<NotSupportedException>();
+
+        act = () => engine.CreateQuery().SortLifo().Sort(SortParameter.Create(catalog, true));
+        act.Should().ThrowExactly<NotSupportedException>();
+
+        act = () => engine.CreateQuery().SortFifo().SortPrimaryKey(true);
+        act.Should().ThrowExactly<NotSupportedException>();
+
+        act = () => engine.CreateQuery().SortPrimaryKey(false).SortLifo();
+        act.Should().ThrowExactly<NotSupportedException>();
+
+        var query = engine.CreateQuery();
+        query.Execute(0, 1);
+        act = () => query.SortFifo();
+        act.Should().ThrowExactly<NotSupportedException>();
+    }
+
+    [Theory]
+    [ClassData(typeof(T_BitVectorFactories))]
     public void Exceptions<TBitVector>(IBitVectorFactory<TBitVector> bitVectorFactory)
         where TBitVector : IBitVector<TBitVector>
     {

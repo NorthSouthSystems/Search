@@ -31,6 +31,53 @@ public class T_Engine
 
     [Theory]
     [ClassData(typeof(T_BitVectorFactories))]
+    public void SortByInsertionOrder<TBitVector>(IBitVectorFactory<TBitVector> bitVectorFactory)
+        where TBitVector : IBitVector<TBitVector>
+    {
+        using var engine = new Engine<TBitVector, int, int>(bitVectorFactory, id => id);
+        engine.Add([30, 10, 40, 20]);
+
+        engine.CreateQuery().Execute(0, 4).PrimaryKeys.Should().Equal(30, 10, 40, 20);
+        engine.CreateQuery().SortFifo().Execute(0, 4).PrimaryKeys.Should().Equal(30, 10, 40, 20);
+        engine.CreateQuery().SortLifo().Execute(0, 4).PrimaryKeys.Should().Equal(20, 40, 10, 30);
+
+        var page = engine.CreateQuery().Amongst([40, 20, 30]).SortLifo().Execute(0, 2);
+        page.TotalCount.Should().Be(3);
+        page.PrimaryKeys.Should().Equal(20, 40);
+
+        engine.Update(10);
+        engine.Remove(20);
+        engine.Add(20);
+
+        engine.CreateQuery().SortFifo().Execute(0, 4).PrimaryKeys.Should().Equal(30, 40, 10, 20);
+        engine.Optimize();
+        engine.CreateQuery().SortLifo().Execute(1, int.MaxValue).PrimaryKeys.Should().Equal(10, 40, 30);
+    }
+
+    [Theory]
+    [ClassData(typeof(T_BitVectorFactories))]
+    public void SortByInsertionOrderWithinCatalogKeys<TBitVector>(IBitVectorFactory<TBitVector> bitVectorFactory)
+        where TBitVector : IBitVector<TBitVector>
+    {
+        using var engine = new Engine<TBitVector, (int Id, int[] Tags), int>(bitVectorFactory, item => item.Id);
+        var tags = engine.CreateCatalog<int>("Tags", item => item.Tags);
+        engine.Add((40, [1]));
+        engine.Add((20, [2]));
+        engine.Add((50, [2]));
+        engine.Add((10, [2]));
+        engine.Add((30, [1, 2]));
+
+        var sort = SortParameter.Create(tags, true);
+        engine.CreateQuery().Sort(sort).SortFifo().Execute(0, 5).PrimaryKeys.Should().Equal(40, 30, 20, 50, 10);
+        engine.CreateQuery().Sort(sort).SortLifo().Execute(0, 5).PrimaryKeys.Should().Equal(30, 40, 10, 50, 20);
+
+        var page = engine.CreateQuery().Sort(sort).SortLifo().Execute(1, 2);
+        page.TotalCount.Should().Be(5);
+        page.PrimaryKeys.Should().Equal(40, 10);
+    }
+
+    [Theory]
+    [ClassData(typeof(T_BitVectorFactories))]
     public void Exceptions<TBitVector>(IBitVectorFactory<TBitVector> bitVectorFactory)
         where TBitVector : IBitVector<TBitVector>
     {
